@@ -2,8 +2,12 @@ package task
 
 import (
 	"context"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
+
+const maxTitleLen = 200
 
 type Service struct {
 	repo Repository
@@ -54,8 +58,12 @@ func (s *Service) Delete(ctx context.Context, id int) error {
 }
 
 func validate(in *Input) error {
+	in.Title = strings.TrimSpace(in.Title)
 	if in.Title == "" {
 		return &ValidationError{Field: "title", Message: "is required"}
+	}
+	if utf8.RuneCountInString(in.Title) > maxTitleLen {
+		return &ValidationError{Field: "title", Message: "must be at most 200 characters"}
 	}
 	return nil
 }
