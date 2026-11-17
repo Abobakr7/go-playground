@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -34,12 +33,14 @@ func (h *Handler) fail(w http.ResponseWriter, err error) {
 	var ve *task.ValidationError
 	switch {
 	case errors.As(err, &ve):
-		writeError(w, http.StatusBadRequest, ve.Error())
+		writeJson(w, http.StatusBadRequest, errorBody{Error: apiError{
+			Code: "validation_failed", Message: ve.Error(), Field: ve.Field,
+		}})
 	case errors.Is(err, task.ErrNotFound):
-		writeError(w, http.StatusNotFound, "task not found")
+		writeError(w, http.StatusNotFound, "not_found", "task not found")
 	default:
 		log.Printf("internal error: %v", err)
-		writeError(w, http.StatusInternalServerError, "internal server error")
+		writeError(w, http.StatusInternalServerError, "internal", "internal server error")
 	}
 }
 
@@ -64,8 +65,8 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	var in task.Input
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body")
+	if err := decodeJson(w, r, &in); err != nil {
+		writeDecodeError(w, err)
 		return
 	}
 
@@ -82,7 +83,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	id, ok := parseID(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid task id")
+		writeError(w, http.StatusBadRequest, "invalid_id", "invalid task id")
 		return
 	}
 
@@ -98,13 +99,13 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	id, ok := parseID(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid task id")
+		writeError(w, http.StatusBadRequest, "invalid_id", "invalid task id")
 		return
 	}
 
 	var in task.Input
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body")
+	if err := decodeJson(w, r, &in); err != nil {
+		writeDecodeError(w, err)
 		return
 	}
 
@@ -120,7 +121,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	id, ok := parseID(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid task id")
+		writeError(w, http.StatusBadRequest, "invalid_id", "invalid task id")
 		return
 	}
 
@@ -130,4 +131,8 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) notFound(w http.ResponseWriter, r *http.Request) {
+	writeJson(w, http.StatusNotFound, "404 Not Found")
 }
